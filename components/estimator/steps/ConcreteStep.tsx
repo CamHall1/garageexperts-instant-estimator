@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AnswerCard } from "@/components/estimator/AnswerCard";
 import { StepHeading } from "@/components/estimator/StepHeading";
 import { IconSlabClean, IconSlabHeavyCracks, IconSlabModerateCracks } from "@/components/estimator/icons";
+import { StepNav } from "@/components/estimator/StepNav";
 import { useAutoAdvance } from "@/lib/estimator/useAutoAdvance";
 import type { ConcreteCondition } from "@/lib/pricing/types";
 
@@ -41,7 +42,7 @@ export interface ConcreteStepProps {
 
 export function ConcreteStep({ initialValue, onNext, onBack }: ConcreteStepProps) {
   const [selected, setSelected] = useState<ConcreteCondition | null>(initialValue);
-  const advance = useAutoAdvance<ConcreteCondition>(onNext);
+  const { select: advance, cancel } = useAutoAdvance<ConcreteCondition>(onNext);
 
   function handleSelect(value: ConcreteCondition) {
     setSelected(value);
@@ -66,15 +67,15 @@ export function ConcreteStep({ initialValue, onNext, onBack }: ConcreteStepProps
           />
         ))}
       </fieldset>
-      <div className="mt-8">
-        <button
-          type="button"
-          onClick={onBack}
-          className="min-h-[44px] rounded-full px-5 py-3 text-sm font-semibold text-[var(--ge-dark-gray)] transition-colors hover:bg-[var(--ge-light-gray)] motion-reduce:transition-none"
-        >
-          Back
-        </button>
-      </div>
+      <StepNav
+        onBack={onBack}
+        canNext={selected !== null}
+        onNext={() => {
+          if (selected === null) return;
+          cancel();
+          onNext(selected);
+        }}
+      />
     </div>
   );
 }

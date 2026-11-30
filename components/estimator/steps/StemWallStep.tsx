@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AnswerCard } from "@/components/estimator/AnswerCard";
 import { StepHeading } from "@/components/estimator/StepHeading";
 import { IconHelp, IconWallHigh, IconWallLow, IconWallNone } from "@/components/estimator/icons";
+import { StepNav } from "@/components/estimator/StepNav";
 import { useAutoAdvance } from "@/lib/estimator/useAutoAdvance";
 import type { StemWall } from "@/lib/pricing/types";
 
@@ -22,7 +23,7 @@ export interface StemWallStepProps {
 
 export function StemWallStep({ initialValue, onNext, onBack }: StemWallStepProps) {
   const [selected, setSelected] = useState<StemWall | null>(initialValue);
-  const advance = useAutoAdvance<StemWall>(onNext);
+  const { select: advance, cancel } = useAutoAdvance<StemWall>(onNext);
 
   function handleSelect(value: StemWall) {
     setSelected(value);
@@ -48,15 +49,15 @@ export function StemWallStep({ initialValue, onNext, onBack }: StemWallStepProps
           />
         ))}
       </fieldset>
-      <div className="mt-8">
-        <button
-          type="button"
-          onClick={onBack}
-          className="min-h-[44px] rounded-full px-5 py-3 text-sm font-semibold text-[var(--ge-dark-gray)] transition-colors hover:bg-[var(--ge-light-gray)] motion-reduce:transition-none"
-        >
-          Back
-        </button>
-      </div>
+      <StepNav
+        onBack={onBack}
+        canNext={selected !== null}
+        onNext={() => {
+          if (selected === null) return;
+          cancel();
+          onNext(selected);
+        }}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AnswerCard } from "@/components/estimator/AnswerCard";
 import { StepHeading } from "@/components/estimator/StepHeading";
 import { IconCheck, IconClose } from "@/components/estimator/icons";
+import { StepNav } from "@/components/estimator/StepNav";
 import { useAutoAdvance } from "@/lib/estimator/useAutoAdvance";
 
 export interface StepsStepProps {
@@ -14,7 +15,7 @@ export interface StepsStepProps {
 
 export function StepsStep({ initialValue, onNext, onBack }: StepsStepProps) {
   const [selected, setSelected] = useState<boolean | null>(initialValue);
-  const advance = useAutoAdvance<boolean>(onNext);
+  const { select: advance, cancel } = useAutoAdvance<boolean>(onNext);
 
   function handleSelect(value: boolean) {
     setSelected(value);
@@ -45,15 +46,15 @@ export function StepsStep({ initialValue, onNext, onBack }: StepsStepProps) {
           onSelect={() => handleSelect(false)}
         />
       </fieldset>
-      <div className="mt-8">
-        <button
-          type="button"
-          onClick={onBack}
-          className="min-h-[44px] rounded-full px-5 py-3 text-sm font-semibold text-[var(--ge-dark-gray)] transition-colors hover:bg-[var(--ge-light-gray)] motion-reduce:transition-none"
-        >
-          Back
-        </button>
-      </div>
+      <StepNav
+        onBack={onBack}
+        canNext={selected !== null}
+        onNext={() => {
+          if (selected === null) return;
+          cancel();
+          onNext(selected);
+        }}
+      />
     </div>
   );
 }

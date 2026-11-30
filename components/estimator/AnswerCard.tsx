@@ -19,6 +19,11 @@ export interface AnswerCardProps {
  * button (state, position-in-set) even though it's fully custom styled.
  * The group's accessible name comes from the visible step heading via
  * aria-labelledby on the enclosing fieldset (see AnswerCardGroup).
+ *
+ * Selection is wired to `click`, not `change`: browsers don't fire `change`
+ * when an already-selected radio is clicked again, and a visitor who goes
+ * Back to review an answer should be able to click it again to continue.
+ * Clicking the label, tapping, and arrow/Space keys all dispatch `click`.
  */
 export function AnswerCard({
   name,
@@ -47,7 +52,8 @@ export function AnswerCard({
         value={value}
         checked={checked}
         disabled={disabled}
-        onChange={() => onSelect(value)}
+        onClick={() => onSelect(value)}
+        onChange={() => {}}
         className="peer sr-only"
       />
       <span

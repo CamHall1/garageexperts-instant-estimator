@@ -7,6 +7,7 @@ const AUTO_ADVANCE_DELAY_MS = 300;
  * immediately, then waits ~300ms (long enough to be perceived, short enough
  * to feel responsive) before calling onAdvance. The delay is a fixed pause,
  * not an animation, so it applies the same way under prefers-reduced-motion.
+ * `cancel` drops a pending advance (used when the visitor clicks Next first).
  */
 export function useAutoAdvance<T>(onAdvance: (value: T) => void) {
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -17,6 +18,11 @@ export function useAutoAdvance<T>(onAdvance: (value: T) => void) {
     };
   }, []);
 
+  const cancel = useCallback(() => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    timeoutRef.current = null;
+  }, []);
+
   const select = useCallback(
     (value: T) => {
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
@@ -25,5 +31,5 @@ export function useAutoAdvance<T>(onAdvance: (value: T) => void) {
     [onAdvance],
   );
 
-  return select;
+  return { select, cancel };
 }

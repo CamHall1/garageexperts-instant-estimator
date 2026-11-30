@@ -88,4 +88,22 @@ describe("AnswerCard", () => {
     await user.click(screen.getByRole("radio", { name: /option d/i }));
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it("fires onSelect when the already-selected option is clicked again", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <AnswerCard
+        name="test-group"
+        value="e"
+        label="Option E"
+        icon={<span />}
+        checked
+        onSelect={onSelect}
+      />,
+    );
+    await user.click(screen.getByText("Option E"));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith("e");
+  });
 });
