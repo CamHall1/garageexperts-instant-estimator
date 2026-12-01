@@ -126,6 +126,7 @@ export function AddressStep({ initialValue, onNext, onBack }: AddressStepProps) 
   const [mapsRejected, setMapsRejected] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const refocusLine1 = useRef(false);
   const autocompleteRef = useRef<{ addListener: (event: string, cb: () => void) => void } | null>(
     null,
   );
@@ -142,6 +143,17 @@ export function AddressStep({ initialValue, onNext, onBack }: AddressStepProps) 
   useEffect(() => {
     if (!apiKey) return;
     return onGoogleMapsAuthFailure(() => {
+      // Google only reports billing errors on the first keystroke, so carry
+      // whatever the homeowner already typed into Address Line 1 and keep
+      // their cursor there -- the swap should feel like one field growing
+      // into four, not a page refresh.
+      const typed = inputRef.current?.value ?? "";
+      const wasTyping =
+        typeof document !== "undefined" && document.activeElement === inputRef.current;
+      refocusLine1.current = wasTyping;
+      if (typed.trim()) {
+        setManual((prev) => (prev.addressLine1 ? prev : { ...prev, addressLine1: typed }));
+      }
       setMapsRejected(true);
       setPlacesStatus("unavailable");
       setPlacesSelection(null);
@@ -149,6 +161,16 @@ export function AddressStep({ initialValue, onNext, onBack }: AddressStepProps) 
       setError(null);
     });
   }, [apiKey]);
+
+  useEffect(() => {
+    if (!mapsRejected || !manualMode || !refocusLine1.current) return;
+    refocusLine1.current = false;
+    const el = document.getElementById("addr-line1") as HTMLInputElement | null;
+    if (!el) return;
+    el.focus();
+    const end = el.value.length;
+    el.setSelectionRange(end, end);
+  }, [mapsRejected, manualMode]);
 
   useEffect(() => {
     if (manualMode || !apiKey || placesStatus !== "loading") return;
@@ -299,6 +321,11 @@ export function AddressStep({ initialValue, onNext, onBack }: AddressStepProps) 
         </div>
       ) : (
         <div className="space-y-4">
+          {mapsRejected ? (
+            <p className="text-sm text-[var(--ge-supporting-gray)]">
+              Address search isn&apos;t available right now. Please finish your address below.
+            </p>
+          ) : null}
           <AddressFields value={manual} onChange={setManual} />
           {apiKey && !mapsRejected ? (
             <button
