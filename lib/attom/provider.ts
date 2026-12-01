@@ -150,7 +150,9 @@ export class AttomPropertyDataProvider implements PropertyDataProvider {
       });
       // ATTOM answers "no match" with a non-2xx status; treat as not found.
       if (!res.ok) {
-        console.warn("[attom] lookup returned", res.status);
+        // ATTOM's error body carries a status message, never our key.
+        const detail = (await res.text().catch(() => "")).slice(0, 300);
+        console.warn("[attom] lookup returned", res.status, detail);
         return null;
       }
       const body = (await res.json()) as { property?: unknown[] };
@@ -167,5 +169,6 @@ export class AttomPropertyDataProvider implements PropertyDataProvider {
 export function getPropertyDataProvider(): PropertyDataProvider {
   const enabled = process.env.ATTOM_ENABLED === "true";
   if (!enabled) return new NoopPropertyDataProvider();
-  return new AttomPropertyDataProvider(process.env.ATTOM_API_KEY ?? "");
+  // Trim: a key pasted with a trailing space or newline is rejected (401).
+  return new AttomPropertyDataProvider((process.env.ATTOM_API_KEY ?? "").trim());
 }
