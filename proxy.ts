@@ -26,12 +26,13 @@ export function proxy(request: NextRequest) {
     [
       `frame-ancestors ${frameAncestors}`,
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com https://connect.facebook.net https://www.googletagmanager.com https://www.google-analytics.com",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://maps.googleapis.com https://*.googleapis.com https://*.gstatic.com https://connect.facebook.net https://www.googletagmanager.com https://www.google-analytics.com",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "img-src 'self' data: https:",
       "font-src 'self' data: https://fonts.gstatic.com",
-      "connect-src 'self' https://maps.googleapis.com https://places.googleapis.com https://www.google-analytics.com https://challenges.cloudflare.com https://www.facebook.com",
+      "connect-src 'self' https://maps.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://www.google-analytics.com https://challenges.cloudflare.com https://www.facebook.com",
       "frame-src 'self' https://challenges.cloudflare.com",
+      "worker-src 'self' blob:",
     ].join("; "),
   );
 

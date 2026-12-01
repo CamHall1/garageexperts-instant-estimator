@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useEstimatorFlow } from "@/components/estimator/useEstimatorFlow";
 import { ProgressBar } from "@/components/estimator/ProgressBar";
 import { STEP_HEADING_ID } from "@/components/estimator/StepHeading";
-import { IntroStep } from "@/components/estimator/steps/IntroStep";
 import { AddressStep } from "@/components/estimator/steps/AddressStep";
 import {
   SquareFootageStep,
@@ -162,27 +161,28 @@ export function EstimatorFlow({ embedMode = false, parentOrigin = "" }: Estimato
     }
   }
 
+  const isLanding = state.currentStep === "intro" || state.currentStep === "address";
   const showProgress =
-    state.currentStep !== "intro" &&
+    !isLanding &&
     state.currentStep !== "results" &&
     state.currentStep !== "confirmation";
 
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-12">
+    <div
+      className={`mx-auto w-full px-4 py-8 sm:py-12 ${isLanding ? "max-w-3xl" : "max-w-2xl"}`}
+    >
       {showProgress ? <ProgressBar currentStep={state.currentStep} /> : null}
 
-      {state.currentStep === "intro" && (
-        <IntroStep onStart={() => dispatch({ type: "START" })} />
-      )}
-
-      {state.currentStep === "address" && (
+      {/* The address search is the landing page (like the Five Star paint
+          estimator), so "intro" and "address" render the same screen. */}
+      {(state.currentStep === "intro" || state.currentStep === "address") && (
         <AddressStep
           initialValue={state.answers.address}
           onNext={(address) => {
             lookupGarage(address);
+            if (state.currentStep === "intro") dispatch({ type: "START" });
             dispatch({ type: "SET_ADDRESS", address });
           }}
-          onBack={() => dispatch({ type: "GO_TO_STEP", step: "intro" })}
         />
       )}
 
