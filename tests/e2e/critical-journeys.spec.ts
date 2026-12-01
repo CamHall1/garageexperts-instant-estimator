@@ -1,12 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function completeAddress(page: Page, opts?: { city?: string }) {
-  await page.getByRole("button", { name: "Start My Estimate" }).click();
+  const manualLink = page.getByRole("button", { name: /enter address manually/i });
+  if (await manualLink.isVisible()) await manualLink.click();
   await page.getByLabel("Address Line 1").fill("123 SE Example St");
   await page.getByLabel("City").fill(opts?.city ?? "Portland");
   await page.getByLabel("State/Region").fill("OR");
   await page.getByLabel("Postal Code").fill("97214");
-  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: /see my estimate/i }).click();
 }
 
 async function completeSquareFootage(page: Page, value: string) {
@@ -124,8 +125,8 @@ test.describe("embedded flow", () => {
     const iframeEl = page.locator("#garageexperts-estimator");
     const initialHeight = await iframeEl.evaluate((el) => (el as HTMLIFrameElement).clientHeight);
 
-    await frame.getByRole("button", { name: "Start My Estimate" }).click();
-    await expect(frame.getByRole("heading", { name: "Where is the project located?" })).toBeVisible();
+    await expect(frame.getByRole("textbox", { name: "Project address" })
+      .or(frame.getByLabel("Address Line 1"))).toBeVisible();
 
     // The iframe's own document must never need a vertical scrollbar.
     const hasInnerScrollbar = await frame
