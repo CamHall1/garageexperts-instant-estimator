@@ -5,6 +5,7 @@ import { addressConfig } from "@/config/estimator.config";
 import { publicEnv } from "@/lib/env";
 import {
   loadGoogleMapsScript,
+  onGoogleMapsAuthFailure,
   parseLegacyGooglePlace,
   type ParsedGooglePlace,
 } from "@/lib/address/google-places";
@@ -122,6 +123,7 @@ export function AddressStep({ initialValue, onNext, onBack }: AddressStepProps) 
     initialValue?.addressSource === "google_places" ? initialValue : null,
   );
   const [error, setError] = useState<string | null>(null);
+  const [mapsRejected, setMapsRejected] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const autocompleteRef = useRef<{ addListener: (event: string, cb: () => void) => void } | null>(
@@ -134,6 +136,19 @@ export function AddressStep({ initialValue, onNext, onBack }: AddressStepProps) 
     region: initialValue?.addressSource === "manual" ? initialValue.region ?? "" : "",
     postalCode: initialValue?.addressSource === "manual" ? initialValue.postalCode ?? "" : "",
   });
+
+  // If Google rejects the key (billing, referrer, quota), switch to the
+  // manual fields instead of leaving the homeowner behind Google's error box.
+  useEffect(() => {
+    if (!apiKey) return;
+    return onGoogleMapsAuthFailure(() => {
+      setMapsRejected(true);
+      setPlacesStatus("unavailable");
+      setPlacesSelection(null);
+      setManualMode(true);
+      setError(null);
+    });
+  }, [apiKey]);
 
   useEffect(() => {
     if (manualMode || !apiKey || placesStatus !== "loading") return;
@@ -285,7 +300,7 @@ export function AddressStep({ initialValue, onNext, onBack }: AddressStepProps) 
       ) : (
         <div className="space-y-4">
           <AddressFields value={manual} onChange={setManual} />
-          {apiKey ? (
+          {apiKey && !mapsRejected ? (
             <button
               type="button"
               onClick={() => {

@@ -29,11 +29,36 @@ declare global {
 
 let loadPromise: Promise<void> | null = null;
 
+// Google reports key, billing and referrer problems by calling the global
+// `gm_authFailure` *after* the script has loaded -- the load promise still
+// resolves -- and then shows its "can't load Google Maps correctly" dialog
+// over our input. Track it so the address step can drop to manual entry.
+let authFailed = false;
+const authFailureListeners = new Set<() => void>();
+
+function installAuthFailureHook() {
+  if (typeof window === "undefined") return;
+  (window as unknown as Record<string, unknown>).gm_authFailure = () => {
+    authFailed = true;
+    authFailureListeners.forEach((listener) => listener());
+  };
+}
+
+/** Subscribe to Google Maps auth/billing failures; returns an unsubscribe. */
+export function onGoogleMapsAuthFailure(listener: () => void): () => void {
+  if (authFailed) listener();
+  authFailureListeners.add(listener);
+  return () => {
+    authFailureListeners.delete(listener);
+  };
+}
+
 export function loadGoogleMapsScript(apiKey: string): Promise<void> {
   if (typeof window === "undefined") return Promise.reject(new Error("no_window"));
   if (window.google?.maps?.importLibrary) return Promise.resolve();
   if (loadPromise) return loadPromise;
 
+  installAuthFailureHook();
   loadPromise = new Promise((resolve, reject) => {
     const callbackName = `__geGoogleMapsInit_${Date.now()}`;
     (window as unknown as Record<string, () => void>)[callbackName] = () => {
