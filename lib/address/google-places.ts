@@ -33,15 +33,59 @@ let loadPromise: Promise<void> | null = null;
 // `gm_authFailure` *after* the script has loaded -- the load promise still
 // resolves -- and then shows its "can't load Google Maps correctly" dialog
 // over our input. Track it so the address step can drop to manual entry.
+//
+// Billing problems (BillingNotEnabledMapError) from the Places library do NOT
+// call gm_authFailure: Google only logs a console error and writes its error
+// text into the `.pac-container` dropdown. So we also watch console.error for
+// Maps "...MapError" codes and the dropdown for that error text.
 let authFailed = false;
+let hooksInstalled = false;
 const authFailureListeners = new Set<() => void>();
 
+const MAPS_ERROR_PATTERN =
+  /(BillingNotEnabled|ApiNotActivated|ApiTargetBlocked|InvalidKey|RefererNotAllowed|ExpiredKey|MissingKey|OverQuota)MapError/;
+const MAPS_ERROR_TEXT = /can['’]t load Google Maps correctly/i;
+
+function markAuthFailed() {
+  hidePacErrorBoxes();
+  if (authFailed) return;
+  authFailed = true;
+  authFailureListeners.forEach((listener) => listener());
+}
+
+function hidePacErrorBoxes() {
+  if (typeof document === "undefined") return;
+  document.querySelectorAll<HTMLElement>(".pac-container").forEach((el) => {
+    if (MAPS_ERROR_TEXT.test(el.textContent ?? "")) el.style.display = "none";
+  });
+}
+
 function installAuthFailureHook() {
-  if (typeof window === "undefined") return;
-  (window as unknown as Record<string, unknown>).gm_authFailure = () => {
-    authFailed = true;
-    authFailureListeners.forEach((listener) => listener());
+  if (typeof window === "undefined" || hooksInstalled) return;
+  hooksInstalled = true;
+
+  (window as unknown as Record<string, unknown>).gm_authFailure = markAuthFailed;
+
+  const originalError = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    try {
+      if (args.some((a) => typeof a === "string" && MAPS_ERROR_PATTERN.test(a))) {
+        markAuthFailed();
+      }
+    } catch {
+      // never let detection break logging
+    }
+    originalError(...args);
   };
+
+  if (typeof MutationObserver !== "undefined" && document.body) {
+    new MutationObserver(() => {
+      const hit = [...document.querySelectorAll(".pac-container")].some((el) =>
+        MAPS_ERROR_TEXT.test(el.textContent ?? ""),
+      );
+      if (hit) markAuthFailed();
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
 }
 
 /** Subscribe to Google Maps auth/billing failures; returns an unsubscribe. */
