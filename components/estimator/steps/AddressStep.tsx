@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { addressConfig } from "@/config/estimator.config";
+import { addressConfig, assets, business } from "@/config/estimator.config";
 import { publicEnv } from "@/lib/env";
 import {
   loadGoogleMapsScript,
@@ -13,11 +13,12 @@ import { STEP_HEADING_ID } from "@/components/estimator/StepHeading";
 import type { AddressInput } from "@/lib/validation/schemas";
 
 /**
- * Landing + address step, modeled on the Five Star paint estimator: a big
- * headline, a satellite map with the address search sitting on top of it,
- * a pin that drops on the house once an address is picked, and one big
- * "See my estimate" button. Falls back to plain address fields whenever
- * Google can't be used (no key, script blocked, key/billing rejected).
+ * Landing + address step. The home page's "Start" button is replaced by the
+ * address search itself; once an address is picked, the garage photo below
+ * swaps to a satellite view of that house with a pin, plus a "See my
+ * estimate" button. The map is only created after a pick, so casual visitors
+ * never trigger a billable map load. Falls back to plain address fields
+ * whenever Google can't be used (no key, script blocked, key/billing rejected).
  */
 
 export interface AddressStepProps {
@@ -47,8 +48,6 @@ type GAutocomplete = {
   getPlace: () => Record<string, unknown>;
 };
 
-const DEFAULT_CENTER: LatLng = { lat: addressConfig.bias.lat, lng: addressConfig.bias.lng };
-const DEFAULT_ZOOM = 10;
 const HOUSE_ZOOM = 20;
 // Portland / Vancouver metro: biases suggestions, never restricts them.
 const SEARCH_BOUNDS = { north: 45.95, south: 45.1, east: -122.2, west: -123.2 };
@@ -164,34 +163,15 @@ export function AddressStep({ initialValue, onNext }: AddressStepProps) {
   const [editingFields, setEditingFields] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mapsRejected, setMapsRejected] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const mapDivRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<GMap | null>(null);
-  const markerRef = useRef<GMarker | null>(null);
+  const mediaRef = useRef<HTMLDivElement>(null);
+  const mapCtorRef = useRef<(new (el: HTMLElement, opts: Record<string, unknown>) => GMap) | null>(null);
   const markerCtorRef = useRef<(new (opts: Record<string, unknown>) => GMarker) | null>(null);
-  const selectionRef = useRef<AddressInput | null>(selection);
   const refocusLine1 = useRef(false);
-
-  useEffect(() => {
-    selectionRef.current = selection;
-  }, [selection]);
-
-  function pinHouse(point: LatLng) {
-    const map = mapRef.current;
-    if (!map) return;
-    map.setCenter(point);
-    map.setZoom(HOUSE_ZOOM);
-    if (markerRef.current) {
-      markerRef.current.setPosition(point);
-    } else if (markerCtorRef.current) {
-      try {
-        markerRef.current = new markerCtorRef.current({ map, position: point, title: "Your garage" });
-      } catch {
-        // A missing pin never blocks the estimate.
-      }
-    }
-  }
+  const justPicked = useRef(false);
 
   // If Google rejects the key (billing, referrer, quota) -- which it only
   // reports once someone starts typing -- swap to the plain fields, carry
@@ -222,7 +202,7 @@ export function AddressStep({ initialValue, onNext }: AddressStepProps) {
     el.setSelectionRange(el.value.length, el.value.length);
   }, [mapsRejected, manualMode]);
 
-  // Build the map + autocomplete whenever the search view is on screen.
+  // Load Google and attach autocomplete to the search bar.
   useEffect(() => {
     if (manualMode || !apiKey) return;
     let cancelled = false;
@@ -245,24 +225,8 @@ export function AddressStep({ initialValue, onNext }: AddressStepProps) {
         ]);
         if (cancelled || !inputRef.current) return;
 
-        // The map is decoration: if it fails, search still works.
-        if (mapsLib?.Map && mapDivRef.current) {
-          try {
-            mapRef.current = new mapsLib.Map(mapDivRef.current, {
-              center: DEFAULT_CENTER,
-              zoom: DEFAULT_ZOOM,
-              mapTypeId: "hybrid",
-              tilt: 0,
-              disableDefaultUI: true,
-              zoomControl: true,
-              clickableIcons: false,
-              gestureHandling: "cooperative",
-            });
-            markerCtorRef.current = markerLib?.Marker ?? null;
-          } catch {
-            mapRef.current = null;
-          }
-        }
+        mapCtorRef.current = mapsLib?.Map ?? null;
+        markerCtorRef.current = markerLib?.Marker ?? null;
 
         const autocomplete = new Autocomplete(inputRef.current, {
           fields: ["address_components", "formatted_address", "geometry", "place_id"],
@@ -282,23 +246,16 @@ export function AddressStep({ initialValue, onNext }: AddressStepProps) {
               return;
             }
             const next = toAddressInput(parsed);
+            justPicked.current = true;
             setSelection(next);
             setFields(fieldsFrom(next));
             setEditingFields(!parsed.city || !parsed.postalCode);
+            setMapFailed(false);
             setError(null);
-            if (parsed.latitude != null && parsed.longitude != null) {
-              pinHouse({ lat: parsed.latitude, lng: parsed.longitude });
-            }
           } catch {
             setError("We couldn't read that address. Please try again or enter it manually.");
           }
         });
-
-        // Coming back from a later step: show the pin where we left it.
-        const restored = selectionRef.current;
-        if (restored?.latitude != null && restored.longitude != null) {
-          pinHouse({ lat: restored.latitude, lng: restored.longitude });
-        }
 
         setPlacesStatus("ready");
       })
@@ -308,9 +265,6 @@ export function AddressStep({ initialValue, onNext }: AddressStepProps) {
 
     return () => {
       cancelled = true;
-      markerRef.current?.setMap(null);
-      markerRef.current = null;
-      mapRef.current = null;
     };
   }, [apiKey, manualMode]);
 
@@ -318,6 +272,53 @@ export function AddressStep({ initialValue, onNext }: AddressStepProps) {
   useEffect(() => {
     if (placesStatus === "unavailable" && !manualMode) setManualMode(true);
   }, [placesStatus, manualMode]);
+
+  // Once there's an address, swap the garage photo for a satellite view of
+  // the house. A fresh map per address keeps this simple.
+  const lat = selection?.latitude ?? null;
+  const lng = selection?.longitude ?? null;
+  const showHouse = !manualMode && !mapFailed && placesStatus === "ready" && lat != null && lng != null;
+
+  useEffect(() => {
+    if (!showHouse || lat == null || lng == null) return;
+    const MapCtor = mapCtorRef.current;
+    const el = mapDivRef.current;
+    if (!MapCtor || !el) {
+      setMapFailed(true);
+      return;
+    }
+    let marker: GMarker | null = null;
+    try {
+      const position = { lat, lng };
+      const map = new MapCtor(el, {
+        center: position,
+        zoom: HOUSE_ZOOM,
+        mapTypeId: "hybrid",
+        tilt: 0,
+        disableDefaultUI: true,
+        zoomControl: true,
+        clickableIcons: false,
+        gestureHandling: "cooperative",
+      });
+      if (markerCtorRef.current) {
+        try {
+          marker = new markerCtorRef.current({ map, position, title: "Your home" });
+        } catch {
+          // A missing pin never blocks the estimate.
+        }
+      }
+    } catch {
+      setMapFailed(true);
+      return;
+    }
+    if (justPicked.current) {
+      justPicked.current = false;
+      mediaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    return () => {
+      marker?.setMap(null);
+    };
+  }, [showHouse, lat, lng]);
 
   function handleNext() {
     if (!manualMode) {
@@ -369,79 +370,64 @@ export function AddressStep({ initialValue, onNext }: AddressStepProps) {
 
   const linkClass =
     "text-sm font-semibold text-[var(--ge-green-dark)] underline underline-offset-2";
+  const showButton = manualMode || selection != null;
 
   return (
-    <div>
-      <div className="text-center">
-        <h1
-          id={STEP_HEADING_ID}
-          tabIndex={-1}
-          className="font-[var(--font-heading)] text-[2.5rem] font-extrabold uppercase leading-[0.95] tracking-tight text-[var(--ge-dark-gray)] outline-none sm:text-6xl"
-        >
-          How much will my garage floor cost?
-        </h1>
-        <p className="mx-auto mt-4 max-w-md text-lg font-bold leading-snug text-[#555] sm:text-2xl">
-          Enter your street address to get an{" "}
-          <span className="text-[var(--ge-green)]">instant</span> estimate
-        </p>
-      </div>
+    <div className="text-center">
+      <h1
+        id={STEP_HEADING_ID}
+        tabIndex={-1}
+        className="font-[var(--font-heading)] text-3xl font-bold tracking-tight text-[var(--ge-dark-gray)] outline-none sm:text-4xl"
+      >
+        Get an Instant Garage Floor Estimate
+      </h1>
+      <p className="mx-auto mt-4 max-w-xl text-base text-[var(--ge-supporting-gray)] sm:text-lg">
+        Answer a few quick questions to compare three Garage FX® flooring options for your
+        garage. An approximate square footage is all you need.
+      </p>
+      <p className="mt-4 text-sm font-medium text-[var(--ge-dark-gray)]">
+        Free estimate &bull; No obligation &bull; Final pricing confirmed on site
+      </p>
 
       {!manualMode ? (
-        <div className="mt-6">
-          <div className="rounded-lg bg-[var(--ge-green)] p-1.5 sm:p-2">
-            <div className="relative h-[320px] overflow-hidden rounded bg-[#d9dee2] sm:h-[420px]">
-              <div ref={mapDivRef} className="absolute inset-0" />
-              <div className="absolute inset-x-2 top-2 z-10 sm:inset-x-3 sm:top-3">
-                <label htmlFor="ge-places-input" className="sr-only">
-                  Project address
-                </label>
-                <input
-                  id="ge-places-input"
-                  ref={inputRef}
-                  type="text"
-                  placeholder="Start typing your address…"
-                  autoComplete="off"
-                  defaultValue={selection?.formattedAddress ?? ""}
-                  onChange={() => {
-                    if (selection) setSelection(null);
-                  }}
-                  className="w-full rounded-md border-0 bg-white px-4 py-3.5 text-base text-[var(--ge-dark-gray)] shadow-md outline-none ring-2 ring-transparent focus-visible:ring-[var(--ge-green-dark)] sm:text-lg"
-                />
-              </div>
-              {placesStatus === "loading" ? (
-                <p className="absolute inset-0 flex items-center justify-center text-sm font-medium text-[#555]">
-                  Loading map…
-                </p>
-              ) : null}
-            </div>
+        <div className="mx-auto mt-8 max-w-xl">
+          <label htmlFor="ge-places-input" className="sr-only">
+            Project address
+          </label>
+          <div className="relative">
+            <svg
+              aria-hidden
+              viewBox="0 0 24 24"
+              className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[var(--ge-green)]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.5}
+              strokeLinecap="round"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              id="ge-places-input"
+              ref={inputRef}
+              type="text"
+              placeholder="Enter your address to start"
+              autoComplete="off"
+              defaultValue={selection?.formattedAddress ?? ""}
+              onChange={() => {
+                if (selection) setSelection(null);
+              }}
+              className="w-full rounded-full border-2 border-[var(--ge-green)] bg-white py-4 pl-12 pr-5 text-base text-[var(--ge-dark-gray)] shadow-sm outline-none placeholder:text-[#9a9a9a] focus-visible:shadow-[0_0_0_4px_rgba(58,173,44,0.2)] sm:text-lg"
+            />
           </div>
-
-          {selection ? (
-            <div className="mt-4 text-center">
-              <p className="text-sm text-[var(--ge-dark-gray)]">
-                <span aria-hidden className="mr-1 text-[var(--ge-green)]">✓</span>
-                {selection.formattedAddress}
-                {!editingFields ? (
-                  <>
-                    {" "}
-                    <button type="button" onClick={() => setEditingFields(true)} className={linkClass}>
-                      Edit
-                    </button>
-                  </>
-                ) : null}
-              </p>
-              {editingFields ? (
-                <div className="mt-4">
-                  <AddressFields value={fields} onChange={setFields} />
-                </div>
-              ) : null}
-            </div>
+          {placesStatus === "loading" ? (
+            <p className="mt-2 text-sm text-[var(--ge-supporting-gray)]">Loading address search…</p>
           ) : null}
         </div>
       ) : (
-        <div className="mx-auto mt-6 max-w-xl space-y-4">
+        <div className="mx-auto mt-8 max-w-xl space-y-4">
           {mapsRejected ? (
-            <p className="text-center text-sm text-[#777]">
+            <p className="text-sm text-[#777]">
               Address search isn&apos;t available right now. Please enter your address below.
             </p>
           ) : null}
@@ -450,20 +436,61 @@ export function AddressStep({ initialValue, onNext }: AddressStepProps) {
       )}
 
       {error ? (
-        <p role="alert" className="mt-3 text-center text-sm font-medium text-red-700">
+        <p role="alert" className="mt-3 text-sm font-medium text-red-700">
           {error}
         </p>
       ) : null}
 
+      <div
+        ref={mediaRef}
+        className="mx-auto mt-8 overflow-hidden rounded-2xl border-2 border-[var(--ge-light-gray)]"
+      >
+        {showHouse ? (
+          <div key={`${lat},${lng}`} className="relative aspect-video w-full bg-[#d9dee2]">
+            <div ref={mapDivRef} className="absolute inset-0" />
+          </div>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- static photo, no optimization needed
+          <img
+            src={assets.introHero}
+            alt={`Garage transformation by ${business.name}`}
+            className="aspect-video w-full object-cover"
+          />
+        )}
+      </div>
+
+      {selection && !manualMode ? (
+        <div className="mx-auto mt-4 max-w-xl">
+          <p className="text-sm text-[var(--ge-dark-gray)]">
+            <span aria-hidden className="mr-1 text-[var(--ge-green)]">✓</span>
+            {selection.formattedAddress}
+            {!editingFields ? (
+              <>
+                {" "}
+                <button type="button" onClick={() => setEditingFields(true)} className={linkClass}>
+                  Edit
+                </button>
+              </>
+            ) : null}
+          </p>
+          {editingFields ? (
+            <div className="mt-4">
+              <AddressFields value={fields} onChange={setFields} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="mt-6 flex flex-col items-center gap-4">
-        <button
-          type="button"
-          onClick={handleNext}
-          className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-md bg-[var(--ge-green)] px-8 py-4 text-lg font-extrabold uppercase tracking-wide text-white shadow-sm transition-colors hover:bg-[var(--ge-green-dark)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ge-green)] motion-reduce:transition-none sm:text-xl"
-        >
-          See my estimate <span aria-hidden>→</span>
-        </button>
-        <p className="text-sm text-[#777]">Free &bull; No obligation &bull; Takes about a minute</p>
+        {showButton ? (
+          <button
+            type="button"
+            onClick={handleNext}
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[var(--ge-green)] px-8 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[var(--ge-green-dark)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ge-green)] motion-reduce:transition-none sm:text-lg"
+          >
+            See my estimate <span aria-hidden>→</span>
+          </button>
+        ) : null}
         {!manualMode ? (
           <button
             type="button"
@@ -489,7 +516,7 @@ export function AddressStep({ initialValue, onNext }: AddressStepProps) {
             }}
             className={linkClass}
           >
-            Search with the map instead
+            Search for my address instead
           </button>
         ) : null}
       </div>

@@ -120,14 +120,13 @@ test.describe("embedded flow", () => {
     await page.goto("/embed/demo");
     const frame = page.frameLocator("#garageexperts-estimator");
 
-    await expect(
-      frame.getByRole("heading", { name: "How much will my garage floor cost?" }),
-    ).toBeVisible();
+    await expect(frame.getByRole("heading", { name: "Get an Instant Garage Floor Estimate" })).toBeVisible();
 
     const iframeEl = page.locator("#garageexperts-estimator");
     const initialHeight = await iframeEl.evaluate((el) => (el as HTMLIFrameElement).clientHeight);
 
-    await expect(frame.getByRole("button", { name: /see my estimate/i })).toBeVisible();
+    await expect(frame.getByRole("textbox", { name: "Project address" })
+      .or(frame.getByLabel("Address Line 1"))).toBeVisible();
 
     // The iframe's own document must never need a vertical scrollbar.
     const hasInnerScrollbar = await frame

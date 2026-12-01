@@ -168,13 +168,12 @@ export function EstimatorFlow({ embedMode = false, parentOrigin = "" }: Estimato
     state.currentStep !== "confirmation";
 
   return (
-    <div
-      className={`mx-auto w-full px-4 py-8 sm:py-12 ${isLanding ? "max-w-3xl" : "max-w-2xl"}`}
-    >
+    <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:py-12">
       {showProgress ? <ProgressBar currentStep={state.currentStep} /> : null}
 
-      {/* The address search is the landing page (like the Five Star paint
-          estimator), so "intro" and "address" render the same screen. */}
+      {/* The address search lives on the landing page (it replaced the old
+          "Start My Estimate" button), so "intro" and "address" render the
+          same screen. */}
       {(state.currentStep === "intro" || state.currentStep === "address") && (
         <AddressStep
           initialValue={state.answers.address}
