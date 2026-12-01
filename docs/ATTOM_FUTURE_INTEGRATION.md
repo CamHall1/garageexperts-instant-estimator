@@ -1,9 +1,14 @@
-# Future ATTOM property-data integration
+# ATTOM property-data integration
 
-**V1 does not call ATTOM.** No live request is made, and no fake response
-is fabricated anywhere in the codebase, regardless of the `ATTOM_ENABLED`
-flag's value. This document describes the boundary that exists today so a
-real integration can be added later without touching the intake flow.
+**Status (Dec 2026):** `AttomPropertyDataProvider` is implemented. When
+`ATTOM_ENABLED=true` and `ATTOM_API_KEY` is set, `POST /api/property-lookup`
+runs right after the address step and the square-footage step offers the
+public-record garage size ("Use 484 sq. ft." / "Enter my own"). The
+homeowner's confirmed number is still the only value the pricing engine
+sees. `GET /api/property-lookup/debug` (previews only, needs
+`ATTOM_DEBUG_TOKEN`) returns raw garage facts for the accuracy test.
+
+The rest of this document is the original design note.
 
 ## The boundary
 

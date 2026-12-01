@@ -6,7 +6,10 @@ import { ProgressBar } from "@/components/estimator/ProgressBar";
 import { STEP_HEADING_ID } from "@/components/estimator/StepHeading";
 import { IntroStep } from "@/components/estimator/steps/IntroStep";
 import { AddressStep } from "@/components/estimator/steps/AddressStep";
-import { SquareFootageStep } from "@/components/estimator/steps/SquareFootageStep";
+import {
+  SquareFootageStep,
+  type GarageSuggestionState,
+} from "@/components/estimator/steps/SquareFootageStep";
 import { ConcreteStep } from "@/components/estimator/steps/ConcreteStep";
 import { StepsStep } from "@/components/estimator/steps/StepsStep";
 import { StemWallStep } from "@/components/estimator/steps/StemWallStep";
@@ -15,7 +18,8 @@ import { ResultsView } from "@/components/results/ResultsView";
 import { ThankYouView } from "@/components/results/ThankYouView";
 import { analytics, initAnalytics } from "@/lib/analytics/adapter";
 import { captureAndPersistAttribution, setEmbedContext } from "@/lib/analytics/attribution";
-import type { ContactInput } from "@/lib/validation/schemas";
+import type { PropertyLookupResponse } from "@/lib/attom/lookup-response";
+import type { AddressInput, ContactInput } from "@/lib/validation/schemas";
 import type { PublicPricingResult, SelectedPlan } from "@/lib/pricing/types";
 
 export interface EstimatorFlowProps {
@@ -36,6 +40,29 @@ export function EstimatorFlow({ embedMode = false, parentOrigin = "" }: Estimato
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const viewedRef = useRef(false);
+  // Public-record garage suggestion, keyed to the address it was fetched for
+  // so a changed address never shows a stale number.
+  const [garageLookup, setGarageLookup] = useState<
+    (GarageSuggestionState & { forAddress: string }) | null
+  >(null);
+
+  function lookupGarage(address: AddressInput) {
+    const forAddress = address.formattedAddress;
+    if (garageLookup?.forAddress === forAddress && !garageLookup.loading) return;
+    setGarageLookup({ forAddress, loading: true, suggestion: null });
+    const settle = (suggestion: PropertyLookupResponse["suggestion"]) =>
+      setGarageLookup((current) =>
+        current?.forAddress === forAddress ? { forAddress, loading: false, suggestion } : current,
+      );
+    fetch("/api/property-lookup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address }),
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<PropertyLookupResponse>) : null))
+      .then((body) => settle(body?.suggestion ?? null))
+      .catch(() => settle(null));
+  }
 
   useEffect(() => {
     initAnalytics(embedMode);
@@ -151,7 +178,10 @@ export function EstimatorFlow({ embedMode = false, parentOrigin = "" }: Estimato
       {state.currentStep === "address" && (
         <AddressStep
           initialValue={state.answers.address}
-          onNext={(address) => dispatch({ type: "SET_ADDRESS", address })}
+          onNext={(address) => {
+            lookupGarage(address);
+            dispatch({ type: "SET_ADDRESS", address });
+          }}
           onBack={() => dispatch({ type: "GO_TO_STEP", step: "intro" })}
         />
       )}
@@ -159,6 +189,11 @@ export function EstimatorFlow({ embedMode = false, parentOrigin = "" }: Estimato
       {state.currentStep === "square_footage" && (
         <SquareFootageStep
           initialValue={state.answers.squareFeet}
+          garageSuggestion={
+            garageLookup && garageLookup.forAddress === state.answers.address?.formattedAddress
+              ? garageLookup
+              : null
+          }
           onNext={(squareFeet) => dispatch({ type: "SET_SQUARE_FEET", squareFeet })}
           onBack={() => dispatch({ type: "GO_TO_STEP", step: "address" })}
         />

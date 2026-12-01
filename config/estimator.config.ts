@@ -411,3 +411,26 @@ export const estimatorConfig = {
 
 export type EstimatorConfig = typeof estimatorConfig;
 export default estimatorConfig;
+
+// ---------------------------------------------------------------------------
+// Property-data suggestion (ATTOM)
+// ---------------------------------------------------------------------------
+
+/**
+ * Rules for turning ATTOM's public-record garage data into a square-footage
+ * suggestion. The homeowner always confirms or overrides it; nothing here is
+ * ever used for pricing without that confirmation.
+ */
+export const propertySuggestion = {
+  /** Recorded garage sizes outside this range are treated as bad data. */
+  plausibleSquareFeet: { min: 150, max: 2500 },
+  /**
+   * When ATTOM has a space count but no size, suggest spaces x this value.
+   * Placeholder until the 20-job accuracy test sets a measured figure.
+   */
+  squareFeetPerSpace: 240,
+  /** Space counts outside this range are ignored. */
+  plausibleSpaces: { min: 1, max: 6 },
+  /** Milliseconds to wait for ATTOM before giving up silently. */
+  timeoutMs: 4000,
+} as const;
