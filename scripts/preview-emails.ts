@@ -11,6 +11,7 @@ import path from "node:path";
 const distDir = path.resolve(__dirname, "../emails/dist");
 const previewsDir = path.resolve(__dirname, "../emails/previews");
 const photosDir = path.resolve(__dirname, "../public/assets/photos");
+const emailPhotosDir = path.resolve(__dirname, "../public/assets/email");
 
 if (!existsSync(distDir) || readdirSync(distDir).length === 0) {
   console.error("No compiled emails found. Run `npm run build:emails` first.");
@@ -22,7 +23,7 @@ if (!existsSync(distDir) || readdirSync(distDir).length === 0) {
 // fixture folder gets its own copy of the photos with the src rewritten to
 // a relative path, so previews always render correctly regardless of
 // deployment status.
-const PLACEHOLDER_IMAGE_HOST_PATTERN = /https:\/\/[^/]+\/assets\/photos\//g;
+const PLACEHOLDER_IMAGE_HOST_PATTERN = /https:\/\/[^/]+\/assets\/(?:photos|email)\//g;
 
 type Fixture = Record<string, string>;
 
@@ -91,6 +92,9 @@ for (const [fixtureName, values] of Object.entries(fixtures)) {
   mkdirSync(outDir, { recursive: true });
   if (existsSync(photosDir)) {
     cpSync(photosDir, path.join(outDir, "assets"), { recursive: true });
+  }
+  if (existsSync(emailPhotosDir)) {
+    cpSync(emailPhotosDir, path.join(outDir, "assets"), { recursive: true });
   }
   for (const file of templateFiles) {
     const html = readFileSync(path.join(distDir, file), "utf8");

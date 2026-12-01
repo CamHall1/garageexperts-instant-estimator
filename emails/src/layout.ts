@@ -130,10 +130,10 @@ interface ShowcasePhoto {
 }
 
 const SHOWCASE_PHOTOS: ShowcasePhoto[] = [
-  { src: assets.heroFinishedFloor, alt: "Finished Garage FX floor", caption: "Finished Garage FX&reg; floor" },
-  { src: assets.standardFlake, alt: "Standard chip flake blend close-up", caption: "Standard chip flake" },
-  { src: assets.doubleTopcoat, alt: "Double polyaspartic topcoat gloss finish", caption: "Double polyaspartic topcoat" },
-  { src: assets.brindleFlake, alt: "Premium Brindle flake close-up", caption: "Premium Brindle flake" },
+  { src: "/assets/email/finished-floor-hero.jpg", alt: "Finished Garage FX floor", caption: "Finished Garage FX&reg; floor" },
+  { src: "/assets/email/standard-flake.jpg", alt: "Standard chip flake blend close-up", caption: "Standard chip flake" },
+  { src: "/assets/email/double-topcoat.jpg", alt: "Double polyaspartic topcoat gloss finish", caption: "Double polyaspartic topcoat" },
+  { src: "/assets/email/brindle-flake.jpg", alt: "Premium Brindle flake close-up", caption: "Premium Brindle flake" },
 ];
 
 function photoCell(photo: ShowcasePhoto): string {
@@ -271,8 +271,8 @@ export function renderEmail(spec: EmailSpec): string {
       <td align="center" style="padding:24px 12px;">
         <table role="presentation" width="${MAX_WIDTH}" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${MAX_WIDTH}px;background:#ffffff;border-radius:16px;overflow:hidden;">
           <tr>
-            <td style="background:${brandColors.black};padding:20px 24px;" align="center">
-              <span style="color:#ffffff;font-family:Arial,Helvetica,sans-serif;font-size:18px;font-weight:bold;">${esc(business.shortName)}</span>
+            <td style="background:#ffffff;padding:22px 24px 18px 24px;border-bottom:4px solid ${brandColors.green};" align="center">
+              <img src="${assetUrl(assets.logoMark)}" width="260" alt="${esc(business.shortName)}" style="display:block;width:260px;max-width:100%;height:auto;border:0;margin:0 auto;" />
             </td>
           </tr>
           <tr>
